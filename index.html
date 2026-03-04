@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ContentIQ — Video Performance Journal</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,300;0,400;1,300&display=swap');
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --card: #16161f;
+    --border: #1e1e2e;
+    --accent: #c8ff47;
+    --accent2: #ff6b47;
+    --accent3: #47c8ff;
+    --text: #e8e8f0;
+    --muted: #5a5a7a;
+    --success: #47ffa0;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'DM Mono', monospace;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* NOISE TEXTURE */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 1000;
+    opacity: 0.4;
+  }
+
+  .header {
+    padding: 32px 40px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    background: rgba(10,10,15,0.92);
+    backdrop-filter: blur(20px);
+    z-index: 100;
+  }
+
+  .logo {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 20px;
+    letter-spacing: -0.5px;
+  }
+  .logo span { color: var(--accent); }
+
+  .header-badge {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 1fr 420px;
+    min-height: calc(100vh - 73px);
+  }
+
+  .main { padding: 32px 40px; border-right: 1px solid var(--border); }
+  .sidebar { padding: 32px 32px; background: var(--surface); }
+
+  .section-label {
+    font-size: 10px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 20px;
+  }
+
+  /* STATS STRIP */
+  .stats-strip {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 40px;
+  }
+
+  .stat-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--accent);
+  }
+
+  .stat-card:nth-child(2)::before { background: var(--accent2); }
+  .stat-card:nth-child(3)::before { background: var(--accent3); }
+  .stat-card:nth-child(4)::before { background: var(--success); }
+
+  .stat-value {
+    font-family: 'Syne', sans-serif;
+    font-size: 28px;
+    font-weight: 800;
+    margin-bottom: 4px;
+  }
+
+  .stat-label { font-size: 11px; color: var(--muted); }
+
+  /* VIDEO LIST */
+  .video-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 40px; }
+
+  .video-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 20px 24px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 16px;
+    align-items: start;
+    transition: border-color 0.2s;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .video-card:hover { border-color: var(--accent); }
+
+  .video-card.high-performer::after {
+    content: '★ TOP';
+    position: absolute;
+    top: 12px; right: 12px;
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: var(--accent);
+    background: rgba(200,255,71,0.1);
+    padding: 3px 8px;
+    border: 1px solid rgba(200,255,71,0.3);
+  }
+
+  .video-title {
+    font-family: 'Syne', sans-serif;
+    font-weight: 600;
+    font-size: 14px;
+    margin-bottom: 8px;
+  }
+
+  .video-meta { display: flex; gap: 16px; flex-wrap: wrap; }
+
+  .meta-chip {
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .meta-chip .val { color: var(--text); }
+
+  .tag-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+
+  .tag {
+    font-size: 10px;
+    padding: 3px 10px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .tag.hook { border-color: rgba(200,255,71,0.3); color: var(--accent); }
+  .tag.format { border-color: rgba(71,200,255,0.3); color: var(--accent3); }
+  .tag.topic { border-color: rgba(255,107,71,0.3); color: var(--accent2); }
+
+  .score-bar {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    min-width: 80px;
+  }
+
+  .score-num {
+    font-family: 'Syne', sans-serif;
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--accent);
+  }
+
+  .score-label { font-size: 10px; color: var(--muted); }
+
+  .bar-bg {
+    width: 60px; height: 4px;
+    background: var(--border);
+    position: relative;
+  }
+
+  .bar-fill {
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    background: var(--accent);
+    transition: width 0.6s ease;
+  }
+
+  /* ADD VIDEO FORM */
+  .add-form {
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 28px;
+    margin-bottom: 40px;
+  }
+
+  .form-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 20px;
+    color: var(--accent);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .form-grid.full { grid-template-columns: 1fr; }
+
+  input, select, textarea {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    padding: 12px 14px;
+    outline: none;
+    transition: border-color 0.2s;
+    appearance: none;
+  }
+
+  input::placeholder, textarea::placeholder { color: var(--muted); }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+
+  select option { background: var(--card); }
+
+  .tag-select-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .tag-btn {
+    padding: 8px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+  }
+
+  .tag-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(200,255,71,0.05);
+  }
+
+  .tag-btn.format-tag.active { border-color: var(--accent3); color: var(--accent3); background: rgba(71,200,255,0.05); }
+  .tag-btn.topic-tag.active { border-color: var(--accent2); color: var(--accent2); background: rgba(255,107,71,0.05); }
+
+  .btn {
+    padding: 13px 28px;
+    background: var(--accent);
+    color: var(--bg);
+    border: none;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: opacity 0.2s;
+    width: 100%;
+  }
+
+  .btn:hover { opacity: 0.85; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .btn.secondary {
+    background: transparent;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+  }
+
+  /* SIDEBAR - JOURNAL */
+  .journal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 24px;
+  }
+
+  .journal-date {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .journal-entry {
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 24px;
+    margin-bottom: 16px;
+    position: relative;
+  }
+
+  .journal-entry::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+    background: var(--accent);
+  }
+
+  .journal-entry:nth-child(2)::before { background: var(--accent3); }
+  .journal-entry:nth-child(3)::before { background: var(--accent2); }
+
+  .journal-entry-date {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 2px;
+    margin-bottom: 12px;
+    text-transform: uppercase;
+  }
+
+  .journal-entry-text {
+    font-size: 12px;
+    line-height: 1.8;
+    color: var(--text);
+    white-space: pre-wrap;
+  }
+
+  .loading-dots {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+  }
+
+  .loading-dots span {
+    width: 6px; height: 6px;
+    background: var(--accent);
+    border-radius: 50%;
+    animation: blink 1.2s infinite;
+  }
+
+  .loading-dots span:nth-child(2) { animation-delay: 0.2s; }
+  .loading-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+  @keyframes blink {
+    0%, 80%, 100% { opacity: 0.2; }
+    40% { opacity: 1; }
+  }
+
+  /* INSIGHTS PANEL */
+  .insights-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 24px;
+  }
+
+  .insight-chip {
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 12px;
+  }
+
+  .insight-chip-label { font-size: 10px; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 1px; }
+  .insight-chip-val { font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 700; }
+
+  .generate-btn-wrap { margin-bottom: 24px; }
+
+  /* EMPTY STATE */
+  .empty { text-align: center; padding: 60px 20px; color: var(--muted); }
+  .empty-icon { font-size: 40px; margin-bottom: 16px; }
+  .empty-text { font-size: 12px; line-height: 1.6; }
+
+  .section-title {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 16px;
+    margin-bottom: 6px;
+  }
+
+  .form-row-label {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+    margin-top: 12px;
+  }
+
+  .divider { border: none; border-top: 1px solid var(--border); margin: 28px 0; }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    .sidebar { border-top: 1px solid var(--border); }
+    .stats-strip { grid-template-columns: repeat(2, 1fr); }
+    .form-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="logo">Content<span>IQ</span></div>
+  <div class="header-badge">Video Performance Journal</div>
+</header>
+
+<div class="layout">
+  <!-- MAIN PANEL -->
+  <main class="main">
+
+    <!-- STATS -->
+    <div class="section-label">Overview</div>
+    <div class="stats-strip">
+      <div class="stat-card">
+        <div class="stat-value" id="totalVideos">0</div>
+        <div class="stat-label">Videos Tracked</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="avgScore">—</div>
+        <div class="stat-label">Avg Score</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="topTag">—</div>
+        <div class="stat-label">Top Hook Style</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="topFormat">—</div>
+        <div class="stat-label">Top Format</div>
+      </div>
+    </div>
+
+    <!-- ADD FORM -->
+    <div class="add-form">
+      <div class="form-title">+ Log New Video</div>
+
+      <div class="form-grid full">
+        <input type="text" id="videoTitle" placeholder="Video title or URL...">
+      </div>
+
+      <div class="form-grid">
+        <div>
+          <div class="form-row-label">Platform</div>
+          <select id="platform">
+            <option value="">Select platform</option>
+            <option value="TikTok">TikTok</option>
+            <option value="Instagram Reels">Instagram Reels</option>
+            <option value="YouTube Shorts">YouTube Shorts</option>
+            <option value="YouTube">YouTube</option>
+            <option value="Twitter/X">Twitter/X</option>
+            <option value="LinkedIn">LinkedIn</option>
+          </select>
+        </div>
+        <div>
+          <div class="form-row-label">Views</div>
+          <input type="number" id="views" placeholder="0">
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div>
+          <div class="form-row-label">Likes</div>
+          <input type="number" id="likes" placeholder="0">
+        </div>
+        <div>
+          <div class="form-row-label">Shares / Saves</div>
+          <input type="number" id="shares" placeholder="0">
+        </div>
+      </div>
+
+      <div class="form-row-label">Hook Style</div>
+      <div class="tag-select-grid" id="hookTags">
+        <button class="tag-btn hook-tag" data-tag="Question">Question Hook</button>
+        <button class="tag-btn hook-tag" data-tag="Bold Claim">Bold Claim</button>
+        <button class="tag-btn hook-tag" data-tag="Storytelling">Storytelling</button>
+        <button class="tag-btn hook-tag" data-tag="Tutorial">Tutorial</button>
+        <button class="tag-btn hook-tag" data-tag="Controversy">Controversy</button>
+        <button class="tag-btn hook-tag" data-tag="Relatable">Relatable Moment</button>
+      </div>
+
+      <div class="form-row-label">Format</div>
+      <div class="tag-select-grid" id="formatTags">
+        <button class="tag-btn format-tag" data-tag="Talking Head">Talking Head</button>
+        <button class="tag-btn format-tag" data-tag="B-Roll">B-Roll Heavy</button>
+        <button class="tag-btn format-tag" data-tag="Text Overlay">Text Overlay</button>
+        <button class="tag-btn format-tag" data-tag="Duet/Collab">Duet/Collab</button>
+        <button class="tag-btn format-tag" data-tag="Screen Record">Screen Record</button>
+        <button class="tag-btn format-tag" data-tag="POV">POV Style</button>
+      </div>
+
+      <div class="form-row-label">Topic Area</div>
+      <div class="tag-select-grid" id="topicTags">
+        <button class="tag-btn topic-tag" data-tag="Educational">Educational</button>
+        <button class="tag-btn topic-tag" data-tag="Personal Story">Personal Story</button>
+        <button class="tag-btn topic-tag" data-tag="Product/Review">Product/Review</button>
+        <button class="tag-btn topic-tag" data-tag="Trend">Trend Ride</button>
+        <button class="tag-btn topic-tag" data-tag="Behind Scenes">Behind Scenes</button>
+        <button class="tag-btn topic-tag" data-tag="Opinion">Opinion/Hot Take</button>
+      </div>
+
+      <div class="form-row-label">What worked? (Optional notes)</div>
+      <div class="form-grid full" style="margin-bottom: 16px;">
+        <textarea id="notes" rows="2" placeholder="e.g. The hook was punchy, posted at 7pm, trending audio..."></textarea>
+      </div>
+
+      <button class="btn" onclick="addVideo()">Log Video</button>
+    </div>
+
+    <!-- VIDEO LIST -->
+    <div class="section-label">Performance Log</div>
+    <div class="video-list" id="videoList">
+      <div class="empty">
+        <div class="empty-icon">📊</div>
+        <div class="empty-text">No videos logged yet.<br>Add your first video above to start tracking.</div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="section-label">AI Journal</div>
+
+    <div class="insights-grid" id="insightsGrid" style="display:none">
+      <div class="insight-chip">
+        <div class="insight-chip-label">Best Hook</div>
+        <div class="insight-chip-val" id="bestHook">—</div>
+      </div>
+      <div class="insight-chip">
+        <div class="insight-chip-label">Best Format</div>
+        <div class="insight-chip-val" id="bestFormat">—</div>
+      </div>
+      <div class="insight-chip">
+        <div class="insight-chip-label">Best Topic</div>
+        <div class="insight-chip-val" id="bestTopic">—</div>
+      </div>
+      <div class="insight-chip">
+        <div class="insight-chip-label">Top Platform</div>
+        <div class="insight-chip-val" id="bestPlatform">—</div>
+      </div>
+    </div>
+
+    <div class="generate-btn-wrap">
+      <button class="btn secondary" id="generateBtn" onclick="generateJournal()" style="font-size:12px">
+        ✦ Generate Journal Entry
+      </button>
+    </div>
+
+    <div id="journalContainer">
+      <div class="empty">
+        <div class="empty-icon">✍️</div>
+        <div class="empty-text">Your AI-powered journal entries will appear here.<br><br>Log a few videos, then hit <strong>Generate Journal Entry</strong> to get synthesized insights about what's working.</div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+  let videos = JSON.parse(localStorage.getItem('contentiq_videos') || '[]');
+  let journals = JSON.parse(localStorage.getItem('contentiq_journals') || '[]');
+  let selectedTags = { hook: null, format: null, topic: null };
+
+  // TAG BUTTONS
+  document.querySelectorAll('.tag-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const isHook = btn.classList.contains('hook-tag');
+      const isFormat = btn.classList.contains('format-tag');
+      const isTopic = btn.classList.contains('topic-tag');
+      const group = isHook ? 'hook' : isFormat ? 'format' : 'topic';
+      
+      const siblingClass = isHook ? '.hook-tag' : isFormat ? '.format-tag' : '.topic-tag';
+      document.querySelectorAll(siblingClass).forEach(b => b.classList.remove('active'));
+      
+      if (selectedTags[group] === btn.dataset.tag) {
+        selectedTags[group] = null;
+      } else {
+        btn.classList.add('active');
+        selectedTags[group] = btn.dataset.tag;
+      }
+    });
+  });
+
+  function calcScore(v) {
+    if (!v.views) return 0;
+    const engRate = ((v.likes + v.shares) / v.views) * 100;
+    const viewScore = Math.min(v.views / 1000, 50);
+    const engScore = Math.min(engRate * 5, 50);
+    return Math.round(viewScore + engScore);
+  }
+
+  function formatNum(n) {
+    if (n >= 1000000) return (n/1000000).toFixed(1) + 'M';
+    if (n >= 1000) return (n/1000).toFixed(1) + 'K';
+    return n.toString();
+  }
+
+  function addVideo() {
+    const title = document.getElementById('videoTitle').value.trim();
+    const platform = document.getElementById('platform').value;
+    const views = parseInt(document.getElementById('views').value) || 0;
+    const likes = parseInt(document.getElementById('likes').value) || 0;
+    const shares = parseInt(document.getElementById('shares').value) || 0;
+    const notes = document.getElementById('notes').value.trim();
+
+    if (!title) { alert('Please enter a video title.'); return; }
+
+    const video = {
+      id: Date.now(),
+      title, platform, views, likes, shares, notes,
+      hook: selectedTags.hook,
+      format: selectedTags.format,
+      topic: selectedTags.topic,
+      date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    };
+
+    videos.unshift(video);
+    localStorage.setItem('contentiq_videos', JSON.stringify(videos));
+
+    // Reset form
+    document.getElementById('videoTitle').value = '';
+    document.getElementById('platform').value = '';
+    document.getElementById('views').value = '';
+    document.getElementById('likes').value = '';
+    document.getElementById('shares').value = '';
+    document.getElementById('notes').value = '';
+    document.querySelectorAll('.tag-btn').forEach(b => b.classList.remove('active'));
+    selectedTags = { hook: null, format: null, topic: null };
+
+    render();
+  }
+
+  function getMostCommon(arr) {
+    if (!arr.length) return null;
+    const freq = {};
+    arr.forEach(v => freq[v] = (freq[v] || 0) + 1);
+    return Object.entries(freq).sort((a,b) => b[1]-a[1])[0][0];
+  }
+
+  function getTopByScore(key) {
+    const scoredByTag = {};
+    videos.forEach(v => {
+      if (!v[key]) return;
+      if (!scoredByTag[v[key]]) scoredByTag[v[key]] = [];
+      scoredByTag[v[key]].push(calcScore(v));
+    });
+    let best = null, bestAvg = 0;
+    for (const [tag, scores] of Object.entries(scoredByTag)) {
+      const avg = scores.reduce((a,b)=>a+b,0)/scores.length;
+      if (avg > bestAvg) { bestAvg = avg; best = tag; }
+    }
+    return best;
+  }
+
+  function render() {
+    const total = videos.length;
+    document.getElementById('totalVideos').textContent = total;
+
+    if (total === 0) {
+      document.getElementById('avgScore').textContent = '—';
+      document.getElementById('topTag').textContent = '—';
+      document.getElementById('topFormat').textContent = '—';
+      document.getElementById('videoList').innerHTML = `<div class="empty"><div class="empty-icon">📊</div><div class="empty-text">No videos logged yet.<br>Add your first video above to start tracking.</div></div>`;
+      return;
+    }
+
+    const scores = videos.map(calcScore);
+    const avg = Math.round(scores.reduce((a,b)=>a+b,0)/scores.length);
+    document.getElementById('avgScore').textContent = avg;
+
+    const topHook = getTopByScore('hook');
+    const topFormat = getTopByScore('format');
+    document.getElementById('topTag').textContent = topHook || '—';
+    document.getElementById('topFormat').textContent = topFormat || '—';
+
+    // Insights panel
+    if (total > 0) {
+      document.getElementById('insightsGrid').style.display = 'grid';
+      document.getElementById('bestHook').textContent = topHook || '—';
+      document.getElementById('bestFormat').textContent = getTopByScore('format') || '—';
+      document.getElementById('bestTopic').textContent = getTopByScore('topic') || '—';
+      document.getElementById('bestPlatform').textContent = getTopByScore('platform') || '—';
+    }
+
+    // Video list
+    const maxScore = Math.max(...scores, 1);
+    const sorted = [...videos].sort((a,b) => calcScore(b) - calcScore(a));
+    const topThree = new Set(sorted.slice(0,3).map(v=>v.id));
+
+    document.getElementById('videoList').innerHTML = sorted.map((v, i) => {
+      const score = calcScore(v);
+      const pct = Math.round((score / maxScore) * 100);
+      return `
+        <div class="video-card ${topThree.has(v.id) ? 'high-performer' : ''}">
+          <div>
+            <div class="video-title">${v.title}</div>
+            <div class="video-meta">
+              ${v.platform ? `<div class="meta-chip">📱 <span class="val">${v.platform}</span></div>` : ''}
+              ${v.views ? `<div class="meta-chip">👁 <span class="val">${formatNum(v.views)}</span></div>` : ''}
+              ${v.likes ? `<div class="meta-chip">❤️ <span class="val">${formatNum(v.likes)}</span></div>` : ''}
+              ${v.shares ? `<div class="meta-chip">🔁 <span class="val">${formatNum(v.shares)}</span></div>` : ''}
+              <div class="meta-chip">📅 <span class="val">${v.date}</span></div>
+            </div>
+            <div class="tag-row">
+              ${v.hook ? `<span class="tag hook">${v.hook}</span>` : ''}
+              ${v.format ? `<span class="tag format">${v.format}</span>` : ''}
+              ${v.topic ? `<span class="tag topic">${v.topic}</span>` : ''}
+            </div>
+            ${v.notes ? `<div style="font-size:11px;color:var(--muted);margin-top:8px;font-style:italic">"${v.notes}"</div>` : ''}
+          </div>
+          <div class="score-bar">
+            <div class="score-num">${score}</div>
+            <div class="score-label">score</div>
+            <div class="bar-bg"><div class="bar-fill" style="width:${pct}%"></div></div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    renderJournals();
+  }
+
+  function renderJournals() {
+    if (journals.length === 0) {
+      document.getElementById('journalContainer').innerHTML = `<div class="empty"><div class="empty-icon">✍️</div><div class="empty-text">Your AI-powered journal entries will appear here.<br><br>Log a few videos, then hit <strong>Generate Journal Entry</strong> to get synthesized insights about what's working.</div></div>`;
+      return;
+    }
+
+    document.getElementById('journalContainer').innerHTML = journals.map(j => `
+      <div class="journal-entry">
+        <div class="journal-entry-date">${j.date}</div>
+        <div class="journal-entry-text">${j.text}</div>
+      </div>
+    `).join('');
+  }
+
+  async function generateJournal() {
+    if (videos.length === 0) {
+      alert('Log at least one video before generating a journal entry.');
+      return;
+    }
+
+    const btn = document.getElementById('generateBtn');
+    btn.disabled = true;
+    btn.innerHTML = 'Analyzing <span class="loading-dots"><span></span><span></span><span></span></span>';
+
+    // Prepare data summary for AI
+    const sorted = [...videos].sort((a,b) => calcScore(b)-calcScore(a));
+    const top5 = sorted.slice(0,5);
+    const bottom3 = sorted.slice(-3);
+
+    const dataStr = videos.map(v => {
+      const score = calcScore(v);
+      return `- "${v.title}" | Platform: ${v.platform||'N/A'} | Views: ${v.views||0} | Likes: ${v.likes||0} | Shares: ${v.shares||0} | Score: ${score} | Hook: ${v.hook||'untagged'} | Format: ${v.format||'untagged'} | Topic: ${v.topic||'untagged'} | Notes: ${v.notes||'none'}`;
+    }).join('\n');
+
+    const prompt = `You are a strategic content coach writing a private journal entry for a content creator. Here is their recent video performance data:
+
+${dataStr}
+
+Write a thoughtful, personalized journal entry (3-5 paragraphs) that:
+1. Identifies the top 2-3 patterns that are clearly working (hooks, formats, topics, platforms)
+2. Calls out what the lower-performing videos have in common
+3. Gives 2-3 specific, actionable recommendations for their next video
+4. Has an encouraging but honest tone — like a coach who wants them to grow
+
+Write in second person ("You've been..."), flowing prose. No bullet points. Be specific and insightful, not generic.`;
+
+    try {
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 1000,
+          messages: [{ role: 'user', content: prompt }]
+        })
+      });
+
+      const data = await response.json();
+      const text = data.content?.[0]?.text || 'Unable to generate entry.';
+
+      const entry = {
+        id: Date.now(),
+        date: new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }),
+        text
+      };
+
+      journals.unshift(entry);
+      if (journals.length > 10) journals = journals.slice(0, 10);
+      localStorage.setItem('contentiq_journals', JSON.stringify(journals));
+
+      renderJournals();
+    } catch (err) {
+      console.error(err);
+      alert('Error generating journal. Check your connection and try again.');
+    }
+
+    btn.disabled = false;
+    btn.innerHTML = '✦ Generate Journal Entry';
+  }
+
+  // INIT
+  render();
+</script>
+</body>
+</html>
